@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Компас управління гуртом</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--soft:#202531;--text:#eef1f6;--muted:#aeb6c2;--line:#343a46;--accent:#f2f2f2;--danger:#ff6b6b}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+.wrap{max-width:980px;margin:0 auto;padding:18px} h1{margin:10px 0 8px;font-size:28px} h2{font-size:20px;margin-top:24px}
+.intro,.card,.result{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.muted{color:var(--muted)} .small{font-size:13px;color:var(--muted)}
+.axes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.axisbox{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px}
+.question{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}.question:last-child{border-bottom:0}.q-title{font-weight:650;margin-bottom:10px}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+label.option{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:12px;cursor:pointer;user-select:none;background:#11141a;font-weight:750}
+label.option:has(input:checked){outline:2px solid var(--accent);background:#242936} input[type=radio]{display:none}
+.scale-caption{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
+button{width:100%;padding:14px 18px;border-radius:14px;border:0;font-size:17px;font-weight:750;cursor:pointer;background:var(--accent);color:#111;margin:16px 0 8px}
+.error{color:var(--danger);font-weight:700}.grid-wrap{display:flex;justify-content:center;margin:18px 0}canvas{max-width:100%;background:#fff;border-radius:12px}
+.coords{font-size:20px;font-weight:750;margin:10px 0}details{margin-top:14px;color:var(--muted)}summary{cursor:pointer;color:var(--text);font-weight:700}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+@media(max-width:700px){h1{font-size:24px}.wrap{padding:12px}.card,.intro,.result{padding:13px;border-radius:14px}.scale{gap:5px}label.option{min-height:42px}.axes{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Компас управління гуртом</h1>
+<div class="intro">
+<p>Оціни кожне твердження за шкалою:</p>
+<p class="muted">−2 — повністю не згоден · −1 — скоріше не згоден · 0 — нейтрально · +1 — скоріше згоден · +2 — повністю згоден</p>
+<div class="axes">
+<div class="axisbox"><strong>Вісь X</strong><br>Ліворуч: відповідальність перед колективом.<br>Праворуч: особиста ініціатива та амбіції.</div>
+<div class="axisbox"><strong>Вісь Y</strong><br>Внизу: самореалізація учасників.<br>Вгорі: гурт як суб'єкт.</div>
+</div>
+<p class="small">Напрямки питань приховані від учасника, але доступні в службовому ключі після результату.</p>
+</div>
+<form id="quiz" class="card"></form>
+<button type="button" onclick="calculateResult()">Порахувати результат</button>
+<div id="error" class="error"></div>
+<div id="result" class="result" style="display:none;">
+<h2>Результат</h2><div class="coords" id="coords"></div><div id="interpretation"></div>
+<div class="grid-wrap"><canvas id="compass" width="640" height="640"></canvas></div>
+<p class="small">X− = відповідальність перед колективом · X+ = особиста ініціатива та амбіції.<br>Y− = самореалізація учасників · Y+ = гурт як суб'єкт.</p>
+<details><summary>Показати службовий ключ підрахунку</summary><table id="keyTable"><thead><tr><th>№</th><th>Вісь</th><th>Питання</th></tr></thead><tbody></tbody></table></details>
+</div></div>
+<script>
+const questions = [{"text": "Учасники, які отримують найбільшу вигоду від гурту, повинні робити більший внесок у його розвиток.", "axis": "X-", "weight": 1}, {"text": "Гурт повинен інвестувати прибуток у розвиток навіть тоді, коли це зменшує виплати учасникам.", "axis": "X-", "weight": 1}, {"text": "Учасники самі краще визначають свої ролі та обов'язки, ніж керівництво.", "axis": "Y-", "weight": 1}, {"text": "Якщо учасник хоче готуватися до виступів по-своєму, це його право, навіть якщо інші вважають цей підхід неправильним.", "axis": "Y-", "weight": 1}, {"text": "Якщо гурт зазнав збитків через помилку одного учасника, відповідальність за наслідки повинні нести всі учасники разом.", "axis": "X-", "weight": 1}, {"text": "Учасник, який систематично не бере участі в роботі гурту, не повинен отримувати однакову частку прибутку.", "axis": "X+", "weight": 1}, {"text": "Гурт повинен вкладати гроші лише в прибуткові проєкти.", "axis": "X+", "weight": 1}, {"text": "Рівність між учасниками важливіша за швидке зростання гурту.", "axis": "X-", "weight": 1}, {"text": "Гарантовані однакові виплати всім учасникам зазвичай приносять більше шкоди, ніж користі.", "axis": "X+", "weight": 1}, {"text": "Важливі партії та виступи слід віддавати найкращим виконавцям, навіть якщо інші учасники через це отримають менше досвіду.", "axis": "X+", "weight": 1}, {"text": "Нові учасники повинні отримувати ті самі базові права, що й засновники гурту.", "axis": "X-", "weight": 1}, {"text": "Гурт повинен допомагати учаснику, який тимчасово не може повноцінно брати участь у роботі через особисті проблеми.", "axis": "X-", "weight": 1}, {"text": "Якщо цього вимагають інтереси гурту, особисті інтереси окремих учасників можуть бути проігноровані.", "axis": "Y+", "weight": 1}, {"text": "Для збереження єдиного стилю гурту окремі творчі ідеї учасників іноді слід відхиляти.", "axis": "Y+", "weight": 1}, {"text": "Особисті погляди учасника можуть бути підставою для його виключення з гурту.", "axis": "Y+", "weight": 1}, {"text": "Під час вибору між більш відданим і більш майстерним учасником перевагу слід надавати більш відданому.", "axis": "X-", "weight": 1}, {"text": "Керівництво гурту може приховувати частину інформації від учасників, якщо вважає, що це піде на користь гурту.", "axis": "Y+", "weight": 1}, {"text": "Учасник, який раніше зробив значний внесок у розвиток гурту, повинен зберігати частину своїх привілеїв навіть під час тимчасової неактивності.", "axis": "X+", "weight": 1}, {"text": "Автор композиції повинен мати право заборонити її виконання гуртом після свого виходу з нього.", "axis": "X+", "weight": 1}, {"text": "Керівник повинен мати право накласти вето на рішення більшості, якщо вважає його шкідливим для гурту.", "axis": "Y+", "weight": 1}, {"text": "Засновники гурту можуть мати постійні привілеї, недоступні іншим учасникам.", "axis": "X+", "weight": 1}, {"text": "Традиції та принципи, закладені засновниками, повинні мати особливу вагу при ухваленні рішень.", "axis": "Y+", "weight": 1}, {"text": "Якщо ситуація вимагає негайних дій, керівництво гурту повинно мати право ухвалювати важливі рішення без згоди інших учасників.", "axis": "Y+", "weight": 1}, {"text": "Гурт може брати участь у важливому для свого розвитку проєкті навіть тоді, коли один з учасників категорично проти такого рішення.", "axis": "Y+", "weight": 1}, {"text": "Чіткі правила та дисципліна ефективніші за постійні обговорення та компроміси.", "axis": "Y+", "weight": 1}, {"text": "Втручання керівництва у домовленості між учасниками зазвичай приносить більше шкоди, ніж користі.", "axis": "Y-", "weight": 1}, {"text": "У разі серйозного конфлікту між учасниками слід залишати в гурті того, хто приносить більше користі гурту, навіть якщо це здається несправедливим.", "axis": "Y+", "weight": 1}, {"text": "Учасники гурту повинні враховувати інтереси та репутацію гурту навіть у своєму особистому житті.", "axis": "Y+", "weight": 1}, {"text": "У гурті не повинно бути посад або привілеїв, які неможливо втратити.", "axis": "X-", "weight": 1}, {"text": "Гурт не повинен втручатися в особисте життя учасників поза межами спільної діяльності.", "axis": "Y-", "weight": 1}, {"text": "Учасник має право залишити гурт навіть тоді, коли це створює серйозні проблеми для інших.", "axis": "Y-", "weight": 1}, {"text": "Краще знайти більш кваліфікованого учасника, ніж витрачати зусилля на навчання наявного.", "axis": "X+", "weight": 1}, {"text": "Будь-яка ділова взаємодія учасника гурту з третіми особами, що стосується діяльності гурту, повинна перебувати під контролем гурту.", "axis": "Y+", "weight": 1}, {"text": "Формальність під час укладання домовленостей та прийняття рішень частіше є непотрібною витратою часу.", "axis": "Y-", "weight": 1}, {"text": "Навіть якщо окремі учасники роблять більший внесок, різниця у винагороді не повинна бути надто великою.", "axis": "X-", "weight": 1}, {"text": "Репутація гурту важливіша за свободу самовираження окремого учасника.", "axis": "Y+", "weight": 1}, {"text": "Обладнання, придбане за гроші гурту, повинно належати всьому гурту, а не окремим учасникам.", "axis": "X-", "weight": 1}, {"text": "Автор пісні повинен отримувати більшу частку доходу від її виконання, ніж інші учасники гурту.", "axis": "X+", "weight": 1}];
+const quiz = document.getElementById('quiz');
+function renderQuiz(){
+  questions.forEach((q,i)=>{
+    const div=document.createElement('div'); div.className='question'; const name='q'+i;
+    div.innerHTML=`<div class="q-title">${i+1}. ${q.text}</div>
+      <div class="scale">${[
+        {value:-2,label:"−2"},{value:-1,label:"−1"},{value:0,label:"0"},{value:1,label:"+1"},{value:2,label:"+2"}
+      ].map(v=>`<label class="option"><input type="radio" name="${name}" value="${v.value}">${v.label}</label>`).join('')}</div>
+      <div class="scale-caption"><span>Повністю не згоден</span><span>Повністю згоден</span></div>`;
+    quiz.appendChild(div);
+  });
+  const tbody=document.querySelector('#keyTable tbody');
+  questions.forEach((q,i)=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${i+1}</td><td>${q.axis}</td><td>${q.text}</td>`;tbody.appendChild(tr);});
+}
+function calculateResult(){
+  let rawX=0, rawY=0, maxX=0, maxY=0; const missing=[];
+  questions.forEach((q,i)=>{
+    const checked=document.querySelector(`input[name="q${i}"]:checked`);
+    if(!checked){missing.push(i+1);return}
+    const base=Number(checked.value)*q.weight;
+    const sign=q.axis.endsWith('+')?1:-1;
+    if(q.axis.startsWith('X')){rawX+=base*sign;maxX+=2*q.weight}else{rawY+=base*sign;maxY+=2*q.weight}
+  });
+  const error=document.getElementById('error');
+  if(missing.length){error.textContent='Не заповнені питання: '+missing.join(', ');document.getElementById('result').style.display='none';return}
+  error.textContent='';
+  const x=Math.round((rawX/maxX)*100), y=Math.round((rawY/maxY)*100);
+  document.getElementById('result').style.display='block';
+  document.getElementById('coords').textContent=`X: ${x} · Y: ${y}`;
+  const interp=getInterpretation(x,y);
+  document.getElementById('interpretation').innerHTML=`<p><strong>${interp.title}</strong></p><p>${interp.text}</p>`;
+  drawCompass(x,y);
+  document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function getInterpretation(x,y){
+  if(x<0&&y>=0)return{title:'Колективний організатор',text:'Пріоритет — сильний гурт як єдине ціле, спільна відповідальність, дисципліна та захист спільних інтересів.'};
+  if(x>=0&&y>=0)return{title:'Амбітний стратег',text:'Пріоритет — результат, особиста ініціатива, сильне керівництво, ефективність і розвиток гурту як організації.'};
+  if(x<0&&y<0)return{title:'Демократичний колективіст',text:'Пріоритет — рівність, взаємодопомога, довіра між учасниками та свобода всередині колективу.'};
+  return{title:'Вільне партнерство',text:'Пріоритет — автономія учасників, особиста ініціатива, приватні права та мінімальне втручання гурту.'};
+}
+function drawCompass(x,y){
+  const c=document.getElementById('compass'),ctx=c.getContext('2d'),w=c.width,h=c.height,m=72;
+  const left=m,right=w-m,top=m,bottom=h-m,cx=(left+right)/2,cy=(top+bottom)/2;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='#ddd';ctx.lineWidth=1;
+  for(let i=-100;i<=100;i+=25){const px=cx+(i/100)*((right-left)/2),py=cy-(i/100)*((bottom-top)/2);ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bottom);ctx.stroke();ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();}
+  ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(left,cy);ctx.lineTo(right,cy);ctx.stroke();ctx.beginPath();ctx.moveTo(cx,top);ctx.lineTo(cx,bottom);ctx.stroke();
+  ctx.fillStyle='#111';ctx.font='17px system-ui';ctx.textAlign='center';
+  ctx.fillText('Гурт як суб’єкт',cx,35);ctx.fillText('Самореалізація учасників',cx,h-25);
+  ctx.save();ctx.translate(24,cy);ctx.rotate(-Math.PI/2);ctx.fillText('Відповідальність перед колективом',0,0);ctx.restore();
+  ctx.save();ctx.translate(w-24,cy);ctx.rotate(Math.PI/2);ctx.fillText('Особиста ініціатива та амбіції',0,0);ctx.restore();
+  const px=cx+(x/100)*((right-left)/2),py=cy-(y/100)*((bottom-top)/2);
+  ctx.fillStyle='#111';ctx.beginPath();ctx.arc(px,py,9,0,Math.PI*2);ctx.fill();
+  ctx.font='16px system-ui';ctx.textAlign='left';ctx.fillText(`(${x}, ${y})`,px+12,py-12);
+}
+renderQuiz();
+</script>
+</body>
+</html>
